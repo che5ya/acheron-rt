@@ -37,6 +37,21 @@
         }
       ]
     },
+    "windows-rt": {
+      "description": "Windows RT ARM32 WebSocket transport and software H.264 encoding",
+      "dependencies": [
+        {
+          "name": "curl",
+          "default-features": false,
+          "features": ["openssl", "websockets", "http2"]
+        },
+        {
+          "name": "ffmpeg",
+          "default-features": false,
+          "features": ["openh264"]
+        }
+      ]
+    },
     "lottie": {
       "description": "Lottie sticker playback (ENABLE_LOTTIE)",
       "dependencies": [

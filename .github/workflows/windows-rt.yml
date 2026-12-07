@@ -1,0 +1,135 @@
+name: Windows RT 8.1 ARM32
+
+on:
+  push:
+    branches: [rt8.1-arm32]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      QT_RT_VERSION: 6.12.1-rt1
+      LLVM_RT_VERSION: rt2.4-23.1.1
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-rt-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Restore ARM32 dependency cache
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-rt-cache
+          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**') }}
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm
+          sdk: 10.0.19041.0
+
+      - name: Install Qt RT and LLVM RT
+        shell: pwsh
+        run: |
+          function Get-Archive($url, $file, $hash) {
+            & curl.exe --fail --location --retry 3 --silent --show-error --output $file $url
+            if ($LASTEXITCODE -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $hash) {
+              throw "Could not download or verify $file"
+            }
+          }
+
+          $tools = Join-Path $env:RUNNER_TEMP 'acheron-rt'
+          New-Item -ItemType Directory -Path $tools
+          Set-Location $tools
+          $qt = "https://github.com/hamed7ir/qt-rt/releases/download/$env:QT_RT_VERSION"
+          $hostArchive = "host-x64-$env:QT_RT_VERSION.zip"
+          $qtArchive = "qt6-arm32-static-gl-$env:QT_RT_VERSION.zip"
+          Get-Archive "$qt/$hostArchive" $hostArchive 'fb74b17641f51b5590b5697fc79d84bb0cece12290d493d37dc02df30216419a'
+          Get-Archive "$qt/$qtArchive" $qtArchive '3ed71349f10f8ec5d41e3387de47f980ba880c7750925ebc516b534c4d4b197f'
+          $llvmArchive = "$env:LLVM_RT_VERSION-rt2.4-arm32-win.tar.gz"
+          Get-Archive "https://github.com/hamed7ir/llvm-rt1/releases/download/$env:LLVM_RT_VERSION/$llvmArchive" $llvmArchive '842b017095eb7790d1674a7870b02ee68799ae27e4b99bd4cf6f22c7f9d8f437'
+          foreach ($archive in @($hostArchive, $qtArchive, $llvmArchive)) {
+            & tar.exe -xf $archive
+            if ($LASTEXITCODE) { throw "Could not extract $archive" }
+          }
+
+          $clang = Get-ChildItem -File -Recurse -Filter clang-cl.exe | Select-Object -First 1
+          if (!$clang) { throw 'LLVM RT archive has no clang-cl.exe' }
+          if (!(Test-Path (Join-Path $env:VCToolsInstallDir 'lib/arm/libcmt.lib'))) {
+            throw 'ARM32 MSVC libraries could not be located'
+          }
+          New-Item -ItemType Junction -Path msvc -Target $env:VCToolsInstallDir.TrimEnd('\')
+          New-Item -ItemType Junction -Path winsdk -Target $env:WindowsSdkDir.TrimEnd('\')
+          "QTRT_LLVM=$($clang.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          "QTRT_MSVC=$tools\msvc" >> $env:GITHUB_ENV
+          "QTRT_WINSDK=$tools\winsdk" >> $env:GITHUB_ENV
+          "QTRT_HOST=$tools\host-x64" >> $env:GITHUB_ENV
+          "QTRT_SDK=$tools\qt6-arm32-static-gl" >> $env:GITHUB_ENV
+
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE
+          & vendor/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Configure full ARM32 build
+        shell: pwsh
+        run: |
+          cmake -S . -B build-rt -G Ninja `
+            -DCMAKE_BUILD_TYPE=MinSizeRel `
+            "-DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=$env:QTRT_SDK/lib/cmake/Qt6/qtrt/thumbv7a-windows-rt24.cmake" `
+            -DVCPKG_TARGET_TRIPLET=arm-windows-rt `
+            -DVCPKG_HOST_TRIPLET=x64-windows `
+            "-DCMAKE_PREFIX_PATH=$env:QTRT_SDK" `
+            "-DQT_HOST_PATH=$env:QTRT_HOST" `
+            "-DQt6_DIR=$env:QTRT_SDK/lib/cmake/Qt6" `
+            -DACHERON_WINDOWS_RT=ON `
+            -DCURL_USE_STATIC_LIBS=ON `
+            -DALLOW_PLAIN_CURL=ON `
+            -DFFMPEG_FROM_VCPKG=ON `
+            -DBUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build-rt --parallel
+
+      - name: Stage and inspect ARM32 artifact
+        shell: pwsh
+        run: |
+          $out = 'acheron-windows-rt-8.1-arm32'
+          New-Item -ItemType Directory -Path $out
+          Copy-Item build-rt/acheron.exe,build-rt/certs,build-rt/fonts -Destination $out -Recurse
+          Copy-Item "$env:QTRT_SDK/angle/libEGL.dll","$env:QTRT_SDK/angle/libGLESv2.dll" -Destination $out
+          Copy-Item LICENSE -Destination $out
+          foreach ($binary in (Get-ChildItem $out -File | Where-Object Extension -in '.exe', '.dll')) {
+            $report = & "$env:QTRT_LLVM/bin/llvm-readobj.exe" --file-headers --coff-imports $binary.FullName | Out-String
+            if ($LASTEXITCODE -or $report -notmatch 'IMAGE_FILE_MACHINE_ARMNT' -or
+                $report -notmatch 'MajorSubsystemVersion: 6\b' -or $report -notmatch 'MinorSubsystemVersion: [023]\b') {
+              throw "$($binary.Name) is not compatible with the ARM32 RT 8.1 loader"
+            }
+            if ($report -match '(?im)^\s*Name:\s*(vcruntime|msvcp|ucrtbase|api-ms-win-crt|concrt|d3d12)') {
+              throw "$($binary.Name) imports a dynamic CRT or D3D12"
+            }
+            $report | Set-Content "$out/$($binary.Name)-imports.txt"
+          }
+
+      - name: Upload ARM32 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: acheron-windows-rt-8.1-arm32
+          path: acheron-windows-rt-8.1-arm32
+          if-no-files-found: error
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-rt-build-logs
+          path: |
+            build-rt/CMakeFiles/CMakeConfigureLog.yaml
+            build-rt/vcpkg-manifest-install.log
+            vendor/vcpkg/buildtrees/**/*.log

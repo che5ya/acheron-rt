@@ -62,7 +62,7 @@ struct VideoEncoderCandidate
 namespace {
 
 // AV1 and H265 are hardware only, as in the official client. Media Foundation's software encoder runs
-// about sixteen pictures behind, so its trial fails it. libopenh264 and x264 are left out on Windows
+// about sixteen pictures behind, so its trial fails it. Windows RT bundles OpenH264 for software encoding.
 #if defined(Q_OS_WIN)
 constexpr std::array CANDIDATES = {
     VideoEncoderCandidate{ .label = "av1_amf", .ffmpegName = "av1_amf", .codec = VideoCodec::AV1, .family = EncoderFamily::Amf, .hardware = true, .takesCardFrames = true, .takesRgbCardFrames = true },
@@ -77,6 +77,9 @@ constexpr std::array CANDIDATES = {
     VideoEncoderCandidate{ .label = "h264_nvenc", .ffmpegName = "h264_nvenc", .codec = VideoCodec::H264, .family = EncoderFamily::Nvenc, .hardware = true, .takesCardFrames = true, .takesRgbCardFrames = true, .followsBitrate = true },
     VideoEncoderCandidate{ .label = "h264_qsv", .ffmpegName = "h264_qsv", .codec = VideoCodec::H264, .family = EncoderFamily::Qsv, .hardware = true, .followsBitrate = true },
     VideoEncoderCandidate{ .label = "h264_mf hardware", .ffmpegName = "h264_mf", .codec = VideoCodec::H264, .family = EncoderFamily::MediaFoundation, .hardware = true, .takesCardFrames = true },
+#ifdef ACHERON_WINDOWS_RT
+    VideoEncoderCandidate{ .label = "libopenh264", .ffmpegName = "libopenh264", .codec = VideoCodec::H264, .family = EncoderFamily::OpenH264 },
+#endif
     VideoEncoderCandidate{ .label = "h264_mf", .ffmpegName = "h264_mf", .codec = VideoCodec::H264, .family = EncoderFamily::MediaFoundation },
     VideoEncoderCandidate{ .label = "libvpx", .ffmpegName = "libvpx", .codec = VideoCodec::VP8, .family = EncoderFamily::Vpx },
 };

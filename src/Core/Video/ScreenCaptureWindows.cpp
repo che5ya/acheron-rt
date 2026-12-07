@@ -161,7 +161,12 @@ bool screenCaptureAvailable()
 
 bool windowCaptureAvailable()
 {
+#ifdef ACHERON_WINDOWS_RT
+    // PrintWindow handles window capture even if this GPU cannot duplicate its output.
+    return true;
+#else
     return graphicsCaptureUsable() || duplicationUsable();
+#endif
 }
 
 bool captureMethodUsable(CaptureMethod method)
@@ -378,8 +383,16 @@ ScreenCapture::Status ScreenCapture::readDuplication(AVFrame *into)
         if (waitedForRetry(retryAt))
             return Status::Stalled;
         const int built = buildDuplication();
-        if (built < 0)
+        if (built < 0) {
+#ifdef ACHERON_WINDOWS_RT
+            if (!everDelivered && built != AVERROR(ENODEV)) {
+                qCInfo(LogVideo) << "Desktop duplication unavailable; copying" << request.sourceId << describeError(built);
+                state.path = Path::ScreenCopy;
+                return readScreenCopy(into);
+            }
+#endif
             return afterFailure(built);
+        }
     }
 
     AVFrame *captured = state.captured.get();
@@ -483,7 +496,7 @@ ScreenCapture::Status ScreenCapture::readWindowByDuplication(AVFrame *into)
     state.pictureDue = std::max(state.pictureDue + pictureInterval(request.framerate), Clock::now());
 
     const QRect client = clientOnScreen(state.window);
-    const bool screenDuplicated = duplicateScreenOf(client);
+    const bool screenDuplicated = duplicationUsable() && duplicateScreenOf(client);
     const QSize size = encodeSizeFor(state.pictureSize, request.maxHeight);
     const bool asCaptured = state.pool && rgbStaysOnCard(request) && size == state.pictureSize;
     const bool scaledOnCard = state.pool && !asCaptured && scalesOnCard();
