@@ -19,7 +19,9 @@
 #include <windows.h>
 
 #include <audioclient.h>
+#ifndef ACHERON_WINDOWS_RT
 #include <audioclientactivationparams.h>
+#endif
 #include <mmdeviceapi.h>
 
 extern "C" {
@@ -35,7 +37,9 @@ namespace {
 
 using Target = LoopbackCapture::Target;
 
+#ifndef ACHERON_WINDOWS_RT
 constexpr DWORD ACTIVATION_TIMEOUT_MS = 3000;
+#endif
 constexpr REFERENCE_TIME REFERENCE_TIME_PER_MS = 10'000;
 constexpr REFERENCE_TIME BUFFER_DURATION = 200 * REFERENCE_TIME_PER_MS;
 // Windows hands over nothing while nothing plays
@@ -52,6 +56,7 @@ struct Released
 template <typename T>
 using ComPointer = std::unique_ptr<T, Released>;
 
+#ifndef ACHERON_WINDOWS_RT
 // called by Windows on a thread of its own; owns the request, which Windows may still read after the call returns
 class ActivationHandler final : public IActivateAudioInterfaceCompletionHandler
 {
@@ -143,6 +148,8 @@ HRESULT activatedClient(const PendingActivation &pending, ComPointer<IAudioClien
     client.reset(audioClient);
     return result;
 }
+
+#endif
 
 QString failureText(const char *step, HRESULT result)
 {
@@ -264,7 +271,7 @@ private:
                 continue;
             }
 
-            const QString failure = capturesWholeDevice(*target) ? captureWholeDevice(request) : capture(*target, request);
+            const QString failure = capturesWholeDevice(*target) ? captureWholeDevice(request) : captureProgram(*target, request);
             if (failure.isEmpty() || superseded(request))
                 continue;
             qCWarning(LogVoice) << "Sound capture of process" << target->processId << "failed:" << failure;
@@ -275,7 +282,13 @@ private:
             CoUninitialize();
     }
 
-    QString capture(const Target &target, quint64 request)
+#ifdef ACHERON_WINDOWS_RT
+    QString captureProgram(const Target &, quint64)
+    {
+        return failureText("Process loopback", E_NOTIMPL);
+    }
+#else
+    QString captureProgram(const Target &target, quint64 request)
     {
         PendingActivation activation;
         HRESULT result = beginActivation(target, activation);
@@ -351,6 +364,8 @@ private:
     }
 
     // Windows before 10 cant leave this program out of a capture, so its own playback is taken out instead
+#endif
+
     QString captureWholeDevice(quint64 request)
     {
         IMMDeviceEnumerator *madeEnumerator = nullptr;
@@ -518,6 +533,9 @@ private:
 
 bool processLoopbackAvailable()
 {
+#ifdef ACHERON_WINDOWS_RT
+    return false;
+#else
     static const bool available = [] {
         bool activated = false;
         // its own thread, whatever COM model the caller's thread has
@@ -541,6 +559,7 @@ bool processLoopbackAvailable()
         return activated;
     }();
     return available;
+#endif
 }
 
 bool everythingButThisProgramCapturable()

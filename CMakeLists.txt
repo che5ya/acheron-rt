@@ -548,6 +548,12 @@ else()
 endif()
 
 qt_add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
+if(ACHERON_WINDOWS_RT)
+    if(NOT TARGET Qt6::QWebpPlugin)
+        message(FATAL_ERROR "Install qtimageformats in the Qt RT SDK for Discord WebP images and animations.")
+    endif()
+    qt_import_plugins(${PROJECT_NAME} INCLUDE Qt6::QWebpPlugin)
+endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE vendor/emoji-segmenter)
 if(TARGET unofficial::nayuki-qr-code-generator::nayuki-qr-code-generator)

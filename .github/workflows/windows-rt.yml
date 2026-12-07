@@ -71,10 +71,29 @@ jobs:
           "QTRT_HOST=$tools\host-x64" >> $env:GITHUB_ENV
           "QTRT_SDK=$tools\qt6-arm32-static-gl" >> $env:GITHUB_ENV
 
+      - name: Build Qt image format plugins
+        shell: pwsh
+        run: |
+          git init qtimageformats
+          git -C qtimageformats fetch --depth=1 https://github.com/qt/qtimageformats.git 032f617fbb10c3116e1cf23b630974f9f729efd1
+          git -C qtimageformats checkout --detach FETCH_HEAD
+          & "$env:QTRT_SDK/bin/qt-cmake.bat" -S qtimageformats -B build-qtimageformats -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$env:QTRT_SDK" `
+            -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF -DQT_GENERATE_SBOM=OFF `
+            -DINPUT_webp=qt -DINPUT_tiff=qt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-qtimageformats --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install build-qtimageformats
+
       - name: Bootstrap vcpkg
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE
+          if ((git -C vendor/vcpkg rev-parse --is-shallow-repository) -eq 'true') {
+            git -C vendor/vcpkg fetch --unshallow
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           & vendor/vcpkg/bootstrap-vcpkg.bat -disableMetrics
 
       - name: Configure full ARM32 build
@@ -88,6 +107,7 @@ jobs:
             "-DCMAKE_PREFIX_PATH=$env:QTRT_SDK" `
             "-DQT_HOST_PATH=$env:QTRT_HOST" `
             "-DQt6_DIR=$env:QTRT_SDK/lib/cmake/Qt6" `
+            "-DQt6LinguistTools_DIR=$env:QTRT_HOST/lib/cmake/Qt6LinguistTools" `
             -DACHERON_WINDOWS_RT=ON `
             -DCURL_USE_STATIC_LIBS=ON `
             -DALLOW_PLAIN_CURL=ON `
