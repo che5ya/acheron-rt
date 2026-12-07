@@ -171,6 +171,13 @@ if(ENABLE_VOICE)
     # project-level vcpkg.json already provides all required packages.
     set(VCPKG_MANIFEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "" FORCE)
     add_subdirectory(vendor/libdave/cpp EXCLUDE_FROM_ALL)
+    if(ACHERON_WINDOWS_RT AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        # libdave selects its GNU frontend flags for clang-cl based on the compiler ID.
+        get_target_property(_dave_compile_options libdave COMPILE_OPTIONS)
+        list(REMOVE_ITEM _dave_compile_options -pedantic -Werror)
+        set_property(TARGET libdave PROPERTY COMPILE_OPTIONS "${_dave_compile_options}")
+        target_compile_definitions(libdave PRIVATE WINDOWS _CRT_SECURE_NO_WARNINGS)
+    endif()
 endif()
 
 # find or build rnnoise
