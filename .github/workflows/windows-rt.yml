@@ -68,11 +68,13 @@ jobs:
           }
           New-Item -ItemType Junction -Path msvc -Target $env:VCToolsInstallDir.TrimEnd('\')
           New-Item -ItemType Junction -Path winsdk -Target $env:WindowsSdkDir.TrimEnd('\')
-          "QTRT_LLVM=$($clang.Directory.Parent.FullName)" >> $env:GITHUB_ENV
-          "QTRT_MSVC=$tools\msvc" >> $env:GITHUB_ENV
-          "QTRT_WINSDK=$tools\winsdk" >> $env:GITHUB_ENV
-          "QTRT_HOST=$tools\host-x64" >> $env:GITHUB_ENV
-          "QTRT_SDK=$tools\qt6-arm32-static-gl" >> $env:GITHUB_ENV
+          # vcpkg's find_package macro reparses paths passed by Qt's cross-build helpers.
+          $tools = $tools.Replace('\', '/')
+          "QTRT_LLVM=$($clang.Directory.Parent.FullName.Replace('\', '/'))" >> $env:GITHUB_ENV
+          "QTRT_MSVC=$tools/msvc" >> $env:GITHUB_ENV
+          "QTRT_WINSDK=$tools/winsdk" >> $env:GITHUB_ENV
+          "QTRT_HOST=$tools/host-x64" >> $env:GITHUB_ENV
+          "QTRT_SDK=$tools/qt6-arm32-static-gl" >> $env:GITHUB_ENV
 
       - name: Build Qt image format plugins
         shell: pwsh
