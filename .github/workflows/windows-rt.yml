@@ -22,10 +22,13 @@ jobs:
           submodules: recursive
 
       - name: Restore ARM32 dependency cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: vcpkg-rt-cache
-          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**') }}
+          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**') }}-${{ github.run_id }}
+          restore-keys: |
+            windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**') }}-
+            windows-rt-${{ runner.os }}-
 
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1
@@ -113,6 +116,13 @@ jobs:
             -DALLOW_PLAIN_CURL=ON `
             -DFFMPEG_FROM_VCPKG=ON `
             -DBUILD_TESTS=ON
+
+      - name: Save ARM32 dependency cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: vcpkg-rt-cache
+          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**') }}-${{ github.run_id }}
 
       - name: Build
         run: cmake --build build-rt --parallel

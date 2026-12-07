@@ -363,9 +363,9 @@ private:
         return failure;
     }
 
-    // Windows before 10 cant leave this program out of a capture, so its own playback is taken out instead
 #endif
 
+    // Windows before 10 cant leave this program out of a capture, so its own playback is taken out instead
     QString captureWholeDevice(quint64 request)
     {
         IMMDeviceEnumerator *madeEnumerator = nullptr;
