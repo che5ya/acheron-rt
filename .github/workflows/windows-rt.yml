@@ -138,9 +138,10 @@ jobs:
           New-Item -ItemType Directory -Path $out
           Copy-Item build-rt/acheron.exe,build-rt/certs,build-rt/fonts -Destination $out -Recurse
           Copy-Item "$env:QTRT_SDK/angle/libEGL.dll","$env:QTRT_SDK/angle/libGLESv2.dll" -Destination $out
-          Copy-Item LICENSE -Destination $out
-          foreach ($binary in (Get-ChildItem $out -File | Where-Object Extension -in '.exe', '.dll')) {
+          Copy-Item LICENSE.txt -Destination $out
+          foreach ($binary in (Get-ChildItem $out -File | Where-Object { $_.Extension -in '.exe', '.dll' })) {
             $report = & "$env:QTRT_LLVM/bin/llvm-readobj.exe" --file-headers --coff-imports $binary.FullName | Out-String
+            $report | Set-Content "$out/$($binary.Name)-imports.txt"
             if ($LASTEXITCODE -or $report -notmatch 'IMAGE_FILE_MACHINE_ARMNT' -or
                 $report -notmatch 'MajorSubsystemVersion: 6\b' -or $report -notmatch 'MinorSubsystemVersion: [023]\b') {
               throw "$($binary.Name) is not compatible with the ARM32 RT 8.1 loader"
@@ -148,7 +149,6 @@ jobs:
             if ($report -match '(?im)^\s*Name:\s*(vcruntime|msvcp|ucrtbase|api-ms-win-crt|concrt|d3d12)') {
               throw "$($binary.Name) imports a dynamic CRT or D3D12"
             }
-            $report | Set-Content "$out/$($binary.Name)-imports.txt"
           }
 
       - name: Upload ARM32 artifact
@@ -169,4 +169,5 @@ jobs:
           path: |
             build-rt/CMakeFiles/CMakeConfigureLog.yaml
             build-rt/vcpkg-manifest-install.log
+            acheron-windows-rt-8.1-arm32/*-imports.txt
             vendor/vcpkg/buildtrees/**/*.log
