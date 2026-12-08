@@ -25,9 +25,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-rt-cache
-          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**') }}-${{ github.run_id }}
+          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**', 'cmake/windows-rt-ffmpeg.cmake') }}-${{ github.run_id }}
           restore-keys: |
-            windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**') }}-
+            windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**', 'cmake/windows-rt-ffmpeg.cmake') }}-
             windows-rt-${{ runner.os }}-
 
       - name: Set up MSVC
@@ -126,7 +126,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: vcpkg-rt-cache
-          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**') }}-${{ github.run_id }}
+          key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**', 'cmake/windows-rt-ffmpeg.cmake') }}-${{ github.run_id }}
 
       - name: Build application
         run: cmake --build build-rt --target acheron --parallel -- -k 0
@@ -145,6 +145,9 @@ jobs:
             if ($LASTEXITCODE -or $report -notmatch 'IMAGE_FILE_MACHINE_ARMNT' -or
                 $report -notmatch 'MajorSubsystemVersion: 6\b' -or $report -notmatch 'MinorSubsystemVersion: [023]\b') {
               throw "$($binary.Name) is not compatible with the ARM32 RT 8.1 loader"
+            }
+            if ($report -match '(?im)^\s*Name:\s*avicap32\.dll\s*$') {
+              throw "$($binary.Name) imports AVICAP32.dll, which Windows RT does not provide"
             }
             if ($report -match '(?im)^\s*Name:\s*(vcruntime|msvcp|ucrtbase|api-ms-win-crt|concrt|d3d12)') {
               throw "$($binary.Name) imports a dynamic CRT or D3D12"

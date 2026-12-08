@@ -21,6 +21,9 @@ endif()
 
 if(ACHERON_WINDOWS_RT)
     list(APPEND VCPKG_MANIFEST_FEATURES windows-rt)
+    if(USE_VCPKG AND FFMPEG_FROM_VCPKG)
+        include(cmake/windows-rt-ffmpeg.cmake)
+    endif()
 endif()
 
 project(acheron LANGUAGES CXX)
