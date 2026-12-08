@@ -128,8 +128,8 @@ jobs:
           path: vcpkg-rt-cache
           key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**') }}-${{ github.run_id }}
 
-      - name: Build
-        run: cmake --build build-rt --parallel -- -k 0
+      - name: Build application
+        run: cmake --build build-rt --target acheron --parallel -- -k 0
 
       - name: Stage and inspect ARM32 artifact
         shell: pwsh
@@ -157,6 +157,9 @@ jobs:
           name: acheron-windows-rt-8.1-arm32
           path: acheron-windows-rt-8.1-arm32
           if-no-files-found: error
+
+      - name: Compile ARM32 test targets
+        run: cmake --build build-rt --parallel -- -k 0
 
       - name: Upload build diagnostics
         if: failure()
