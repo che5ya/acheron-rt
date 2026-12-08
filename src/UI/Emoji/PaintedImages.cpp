@@ -64,7 +64,7 @@ QPixmap PaintedImages::pixmap(const QUrl &url, const QSize &size, const QRect &p
 void PaintedImages::remember(const Core::ImageRequestKey &key, const QPixmap &pixmap)
 {
     const qint64 bytes = qint64(pixmap.width()) * pixmap.height() * 4;
-    loaded.insert(key, new QPixmap(pixmap), int(qBound<qint64>(1, bytes / 1024, loaded.maxCost())));
+    loaded.insert(key, new QPixmap(pixmap), int(qBound(qint64{ 1 }, bytes / 1024, qint64{ loaded.maxCost() })));
 }
 
 void PaintedImages::clear()

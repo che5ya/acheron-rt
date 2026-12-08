@@ -129,7 +129,7 @@ jobs:
           key: windows-rt-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/arm-windows-rt.cmake', 'vcpkg-overlay-ports/**', 'vcpkg-rt-ports/**') }}-${{ github.run_id }}
 
       - name: Build
-        run: cmake --build build-rt --parallel
+        run: cmake --build build-rt --parallel -- -k 0
 
       - name: Stage and inspect ARM32 artifact
         shell: pwsh
